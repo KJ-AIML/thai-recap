@@ -12,9 +12,15 @@ for p in (WORK, OUTPUT):
 KEY_FILE_DEFAULT = "/home/box/.secrets/gemini_gaen_key"
 
 def gemini_key():
-    """Key lookup order: RECAP_GEMINI_KEY_FILE (or the default secrets file) -> GEMINI_API_KEY -> GOOGLE_API_KEY
-    -> GEMINI_TTS_API_KEY_2. Never logged."""
-    f = os.environ.get("RECAP_GEMINI_KEY_FILE", KEY_FILE_DEFAULT)
+    """Key lookup order: explicit RECAP_GEMINI_KEY_FILE -> GEMINI_API_KEY_BILLED (paid) -> default secrets file
+    -> GEMINI_API_KEY -> GOOGLE_API_KEY -> GEMINI_TTS_API_KEY_2. Never logged."""
+    if os.environ.get("RECAP_GEMINI_KEY_FILE") and os.path.isfile(os.environ["RECAP_GEMINI_KEY_FILE"]):
+        k = open(os.environ["RECAP_GEMINI_KEY_FILE"]).read().strip()
+        if k:
+            return k
+    if os.environ.get("GEMINI_API_KEY_BILLED"):
+        return os.environ["GEMINI_API_KEY_BILLED"]
+    f = KEY_FILE_DEFAULT
     if f and os.path.isfile(f):
         k = open(f).read().strip()
         if k:
@@ -25,7 +31,11 @@ def gemini_key():
     raise RuntimeError("No Gemini API key (key file / GEMINI_API_KEY / GEMINI_TTS_API_KEY_2)")
 
 def gemini_key_source():
-    f = os.environ.get("RECAP_GEMINI_KEY_FILE", KEY_FILE_DEFAULT)
+    if os.environ.get("RECAP_GEMINI_KEY_FILE") and os.path.isfile(os.environ["RECAP_GEMINI_KEY_FILE"]):
+        return f"file:{os.environ['RECAP_GEMINI_KEY_FILE']}"
+    if os.environ.get("GEMINI_API_KEY_BILLED"):
+        return "env:GEMINI_API_KEY_BILLED"
+    f = KEY_FILE_DEFAULT
     if f and os.path.isfile(f) and open(f).read().strip():
         return f"file:{f}"
     for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_TTS_API_KEY_2"):
@@ -47,7 +57,7 @@ PRICES = {
     "gemini-3.5-flash": (0.5, 3.0),
     "gemini-3-flash-preview": (0.5, 3.0),
     "gemini-3.1-flash-lite": (0.25, 1.5),
-    "tts-gemini": (0.5, 10.0),          # text in, audio out tokens
+    "tts-gemini": (0.5, 9.0),           # gemini-3.8-flash-tts list price to 31 Dec 2026 (doubles 1 Jan 2027)          # text in, audio out tokens
     "tts-elevenlabs_per_1k_chars": 0.15,
     "tts-google_per_1m_chars": 30.0,    # Chirp3-HD
     "tts-edge": 0.0,

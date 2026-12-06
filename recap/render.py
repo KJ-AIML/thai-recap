@@ -86,6 +86,70 @@ def render_segment(i, ln, master, aspect, sw, sh, vdur, out: Path):
     ln["fit"] = how
     return out
 
+# ---------- "ref" layout: black canvas, footage band, hard cuts, real-time playback, no zoom ----------
+FPS_REF = 30
+
+def _ref_box(sw, sh):
+    from .subs import REF
+    fw, fh = 1080, REF["band_h"]
+    ar = fw / fh
+    cw = min(sw, int(round(sh * ar / 2) * 2)); ch = min(sh, int(round(sw / ar / 2) * 2))
+    return cw, ch, fw, fh, REF["band_y"]
+
+def render_shot_ref(src, start, nfr, out: Path, x_bias=0.0, end=None):
+    """One hard-cut shot: real-time playback from `start` up to `end` (if given), centre crop, black canvas.
+    If the requested on-screen time is longer than the source window, the last frame is held."""
+    sw, sh, vdur = probe_video(src)
+    from .subs import REF
+    r0, r1 = REF.get("src_rows", (0.0, 1.0))          # keep only these source rows (drops burned-in subtitles)
+    cw, ch, fw, fh, y = _ref_box(sw, int(sh * (r1 - r0)))
+    y0 = int(sh * r0)
+    d = nfr / FPS_REF
+    start = max(0.0, min(float(start), max(0.0, vdur - 0.05)))
+    if end is None:
+        end = start + d
+    end = min(float(end), vdur)
+    src_d = max(0.05, end - start)
+    x_bias = max(-0.5, min(0.5, x_bias))
+    xoff = f"(iw-{cw})/2*(1+{x_bias:.3f})"
+    # Frame-accurate cut via trim= so typography just after `end` cannot leak in and get held.
+    fc = (f"[0:v]trim=start={start:.4f}:end={end:.4f},setpts=PTS-STARTPTS,fps={FPS_REF},"
+          f"tpad=stop_mode=clone:stop_duration={d+1:.2f},"
+          f"crop={cw}:{ch}:{xoff}:{y0}+({int(sh*(r1-r0))}-{ch})/2,scale={fw}:{fh}:flags=lanczos,setsar=1[fg];"
+          f"color=c=black:s=1080x1920:r={FPS_REF}:d={d+0.5:.3f}[bg];"
+          f"[bg][fg]overlay=0:{y}:shortest=1,trim=end_frame={nfr},setpts=PTS-STARTPTS,format=yuv420p[v]")
+    run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src),
+         "-filter_complex", fc, "-map", "[v]", "-frames:v", str(nfr), "-an", "-c:v", "libx264", "-preset", "veryfast",
+         "-crf", "16", "-r", str(FPS_REF), str(out)])
+    if not out.exists() or out.stat().st_size < 2000:
+        raise RuntimeError(f"render_shot_ref empty: {out} {start}-{end} size={out.stat().st_size if out.exists() else 0}")
+    return out
+
+def ref_shots(lines, master=None, max_shot=3.2):
+    """Frame-exact shot list for the whole timeline. A line may carry ln['shots'] = [{src,start,end[,x]}...];
+    its segment time is shared across them in proportion to their length. Otherwise the line's own
+    src_start..src_end window on `master` is cut into consecutive <= max_shot pieces."""
+    out = []; t = 0.0; f_done = 0
+    for ln in lines:
+        seg = ln["seg_dur"]
+        shots = ln.get("shots") or [{"src": str(master), "start": ln["src_start"], "end": ln["src_end"]}]
+        lens = [max(0.3, s["end"] - s["start"]) for s in shots]
+        tot = sum(lens)
+        if len(shots) == 1 and not ln.get("shots"):
+            k = max(1, int(-(-seg // max_shot)))
+            shots = [dict(shots[0], start=shots[0]["start"] + i * min(lens[0], seg) / k) for i in range(k)]
+            lens = [1.0] * k; tot = k
+        acc = 0.0
+        for s, L in zip(shots, lens):
+            acc += seg * L / tot
+            f_end = int(round((t + acc) * FPS_REF))
+            n = f_end - f_done
+            if n > 0:
+                out.append({"src": s["src"], "start": float(s["start"]), "end": float(s.get("end", s["start"])), "nfr": n, "x": float(s.get("x", 0.0))})
+                f_done = f_end
+        t += seg
+    return out
+
 def build_narration(lines, out: Path, total):
     rate = 48000
     with wave.open(str(out), "wb") as w:
@@ -101,18 +165,29 @@ def build_narration(lines, out: Path, total):
         if end > written:
             w.writeframes(b"\x00\x00" * (end - written))
 
-def render(lines, master, aspect, ass_text, workdir: Path, out_mp4: Path, prog, bgm=None, bgm_level=0.18, p0=60, p1=92):
+def render(lines, master, aspect, ass_text, workdir: Path, out_mp4: Path, prog, bgm=None, bgm_level=0.18, p0=60, p1=92,
+           layout="classic"):
     workdir.mkdir(parents=True, exist_ok=True)
-    sw, sh, vdur = probe_video(master)
-    total = plan(lines, vdur)
-    segs = [workdir / f"seg_{aspect.replace(':','x')}_{i:02d}.mp4" for i in range(len(lines))]
+    total = plan(lines, 0)
     done = [0]
-    def job(i):
-        render_segment(i, lines[i], master, aspect, sw, sh, vdur, segs[i])
-        done[0] += 1
-        prog(p0 + (p1 - p0 - 8) * done[0] / len(lines), f"เรนเดอร์ช่วงภาพ {aspect} {done[0]}/{len(lines)}")
+    if layout == "ref" and aspect == "9:16":
+        shots = ref_shots(lines, master)
+        segs = [workdir / f"shot_ref_{i:03d}.mp4" for i in range(len(shots))]
+        def job(i):
+            s = shots[i]; render_shot_ref(s["src"], s["start"], s["nfr"], segs[i], s["x"], s.get("end"))
+            done[0] += 1
+            prog(p0 + (p1 - p0 - 8) * done[0] / len(shots), f"เรนเดอร์ช็อต {done[0]}/{len(shots)}")
+        n = len(shots)
+    else:
+        sw, sh, vdur = probe_video(master)
+        segs = [workdir / f"seg_{aspect.replace(':','x')}_{i:02d}.mp4" for i in range(len(lines))]
+        def job(i):
+            render_segment(i, lines[i], master, aspect, sw, sh, vdur, segs[i])
+            done[0] += 1
+            prog(p0 + (p1 - p0 - 8) * done[0] / len(lines), f"เรนเดอร์ช่วงภาพ {aspect} {done[0]}/{len(lines)}")
+        n = len(lines)
     with ThreadPoolExecutor(max(2, (os.cpu_count() or 4) // 3)) as ex:
-        list(ex.map(job, range(len(lines))))
+        list(ex.map(job, range(n)))
     lst = workdir / f"concat_{aspect.replace(':','x')}.txt"
     lst.write_text("".join(f"file '{p.resolve()}'\n" for p in segs))
     narr = workdir / "narration.wav"

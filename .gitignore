@@ -7,3 +7,9 @@ __pycache__/
 output/
 .env
 *.key
+
+# secrets and local env (never commit)
+.env.*
+.envrc
+*.pem
+.secrets/

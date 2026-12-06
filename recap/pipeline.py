@@ -9,9 +9,9 @@ from . import source, analyze, tts, subs, render, thumbnail
 @dataclass
 class Options:
     src: str                      # URL or local file path
-    length: int = 75              # target seconds
+    length: int = 0               # 0 = length follows the story; >0 is a soft hint, never a hard cap
     gender: str = "male"          # male | female
-    speed: float = 1.15           # narration tempo
+    speed: float = 1.0            # narration tempo (1.0 = natural pace; old default 1.15 sounded rushed)
     aspect: str = "9:16"          # 9:16 | 16:9 | both
     visual: str = "mixed"         # video | mixed | image
     tts: str = "gemini"           # gemini | edge | elevenlabs | google
@@ -19,6 +19,7 @@ class Options:
     bgm_level: float = 0.16
     credit: str = ""              # attribution line burned in small text (needed for CC-BY sources)
     name: str = ""
+    layout: str = "classic"       # classic | ref (black canvas, title on top, footage band, hard cuts)
     brief: str = ""               # extra creative brief / allowed facts for the script (e.g. a website "movie recap")
 
 CPS = 12.5  # Thai chars per second spoken by Gemini TTS at 1.0x (measured ~12.3)
@@ -38,15 +39,7 @@ def run(opt: Options, cb=None):
     prog(34, f"สังเคราะห์เสียงพากย์ {len(lines)} บรรทัด ({opt.tts}, {opt.gender})")
     prov, voice = tts.synthesize(lines, opt.tts, opt.gender, opt.speed, srcdir / "tts", prog)
     total = sum(l["dur"] for l in lines)
-    # length control: if narration overshoots, speed up tempo-adjustable lines (gemini/elevenlabs) up to 1.4x
-    if total > opt.length * 1.12:
-        factor = min(1.4 / opt.speed, total / opt.length)
-        prog(56, f"บทยาวไป {total:.0f}s → เร่งเสียงเป็น x{opt.speed*factor:.2f}")
-        for ln in lines:
-            if ln["tts"] in ("gemini", "elevenlabs", "edge"):
-                raw = Path(ln["raw"]) if ln.get("raw") else tts._raw_path(srcdir / "tts", ln["tts"], ln["voice"], ln["text"], opt.speed)
-                if raw.exists():
-                    ln["dur"] = tts._post(raw, Path(ln["audio"]), opt.speed * factor)
+    # Do not speed up narration to hit a duration cap. Length follows the story.
     bgm = None
     if opt.bgm == "auto":
         m = sorted(MUSIC.glob("*.mp3")) + sorted(MUSIC.glob("*.wav")) + sorted(MUSIC.glob("*.m4a"))
@@ -57,11 +50,11 @@ def run(opt: Options, cb=None):
     outs = {}
     for k, a in enumerate(aspects):
         ass_text = subs.build_ass(lines, a, render.plan(lines, an["duration"]), script.get("title_th", ""),
-                                  script.get("title_th_line2", ""), opt.credit)
+                                  script.get("title_th_line2", ""), opt.credit, layout=opt.layout)
         out = OUTPUT / f"{job}_{a.replace(':','x')}.mp4"
         span = 35 / len(aspects)
         dur = render.render(lines, master, a, ass_text, jw, out, prog, bgm=bgm, bgm_level=opt.bgm_level,
-                            p0=58 + k * span, p1=58 + (k + 1) * span)
+                            p0=58 + k * span, p1=58 + (k + 1) * span, layout=opt.layout)
         outs[a] = str(out)
     prog(94, "ทำภาพปก")
     frame, ft = thumbnail.pick_frame(master, an, jw)

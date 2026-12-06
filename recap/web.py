@@ -31,8 +31,8 @@ def index():
     return (ROOT / "recap" / "static" / "index.html").read_text(encoding="utf-8")
 
 @app.post("/api/jobs")
-async def create(url: str = Form(""), file: UploadFile | None = File(None), length: int = Form(75),
-                 gender: str = Form("male"), speed: float = Form(1.15), aspect: str = Form("9:16"),
+async def create(url: str = Form(""), file: UploadFile | None = File(None), length: int = Form(0),
+                 gender: str = Form("male"), speed: float = Form(1.0), aspect: str = Form("9:16"),
                  visual: str = Form("mixed"), tts: str = Form("gemini"), bgm: str = Form("auto"), credit: str = Form("")):
     src = url.strip()
     if file is not None and file.filename:
@@ -43,7 +43,7 @@ async def create(url: str = Form(""), file: UploadFile | None = File(None), leng
         src = str(dst)
     if not src:
         raise HTTPException(400, "ใส่ลิงก์หรืออัปโหลดไฟล์ก่อน")
-    opt = Options(src=src, length=max(20, min(600, length)), gender=gender, speed=max(0.8, min(1.5, speed)),
+    opt = Options(src=src, length=max(0, min(7200, length)), gender=gender, speed=max(0.8, min(1.5, speed)),
                   aspect=aspect, visual=visual, tts=tts, bgm=bgm, credit=credit.strip())
     jid = uuid.uuid4().hex[:10]
     JOBS[jid] = {"id": jid, "state": "queued", "pct": 0, "msg": "รอคิว", "log": [], "src": src}

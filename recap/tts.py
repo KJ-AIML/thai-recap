@@ -5,15 +5,72 @@ from pathlib import Path
 from .util import run, probe_duration, sha
 from .config import gemini_key, PRICES
 
+# Gemini TTS is configured with env vars (the CLI flags --tts-model/--voice/--narrator set them):
+#   RECAP_TTS_MODEL       gemini-3.8-flash-tts (default, newest; verbatim text + speechMetadata.style)
+#                         | gemini-3.8-flash-lite-tts | gemini-3.1-flash-tts-preview | gemini-2.5-pro-preview-tts (legacy prompt schema)
+#   RECAP_TTS_VOICE       overrides both genders, e.g. th-th-storyteller-1, Charon, Kore, Algenib or a designed voice_... id
+#   RECAP_TTS_VOICE_MALE / RECAP_TTS_VOICE_FEMALE
+#   RECAP_TTS_NARRATOR    preset name from NARRATORS, or RECAP_TTS_STYLE for a free-text direction
+GEMINI_TTS_DEFAULT_MODEL = "gemini-3.8-flash-tts"
+GEMINI_VOICE_DEFAULTS = {"male": "th-th-storyteller-1", "female": "Kore"}
+# th-th-storyteller-1 / th-th-podcaster-1 come from the Extended Voice Library (GET /v1beta/voices?languageCode=th-TH)
+NARRATORS = {
+    "storyteller": "Thai movie-recap storyteller talking to a friend: warm, natural and conversational, "
+                   "normal storytelling pace (not rushed), clear words, small natural breaths between sentences, "
+                   "a little tension on the twist",
+    "suspense":    "low, intimate and suspenseful Thai narrator telling a thriller to a friend: normal conversational pace, "
+                   "keeps flowing between sentences, only a brief pause right before the reveal, never shouting, never slow",
+    "lively":      "upbeat Thai recap host on TikTok: lively and curious, medium-fast but relaxed, natural intonation, "
+                   "sounds like a real person, not an announcer",
+}
+DEFAULT_NARRATOR = "storyteller"
+
+def gemini_model():
+    return os.environ.get("RECAP_TTS_MODEL", GEMINI_TTS_DEFAULT_MODEL)
+
+def gemini_voice(gender):
+    return (os.environ.get("RECAP_TTS_VOICE") or os.environ.get(f"RECAP_TTS_VOICE_{gender.upper()}")
+            or GEMINI_VOICE_DEFAULTS[gender])
+
+def narrator_style():
+    return os.environ.get("RECAP_TTS_STYLE") or NARRATORS.get(os.environ.get("RECAP_TTS_NARRATOR", DEFAULT_NARRATOR),
+                                                               NARRATORS[DEFAULT_NARRATOR])
+
+def is_v38(model):
+    """Gemini 3.8 TTS schema: text is a verbatim transcript, direction goes in speechMetadata.style."""
+    return model.startswith("gemini-3.8") or os.environ.get("RECAP_TTS_SCHEMA") == "v38"
+
+def gemini_tts_body(text, voice, model=None, style=None):
+    model = model or gemini_model(); style = narrator_style() if style is None else style
+    if is_v38(model):
+        part = {"text": text}
+        if style:
+            part["speechMetadata"] = {"style": style}
+        return {"contents": [{"role": "user", "parts": [part]}],
+                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": voice}}}}
+    return {"contents": [{"parts": [{"text": f"Read this Thai text as a {style}. Speak only the Thai text: {text}"}]}],
+            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
+                "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+
+def save_gemini_audio(p, out_raw: Path):
+    data = base64.b64decode(p["data"])
+    if p["mimeType"].startswith("audio/wav") or data[:4] == b"RIFF":
+        out_raw.write_bytes(data)
+    else:
+        rate = int(re.search(r"rate=(\d+)", p["mimeType"]).group(1)) if "rate=" in p["mimeType"] else 24000
+        with wave.open(str(out_raw), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(data)
+
+class _GeminiVoices(dict):
+    def __getitem__(self, gender):
+        return gemini_voice(gender)
+
 VOICES = {
-    "gemini":     {"male": "Charon", "female": "Kore"},
+    "gemini":     _GeminiVoices(),
     "edge":       {"male": "th-TH-NiwatNeural", "female": "th-TH-PremwadeeNeural"},
     "elevenlabs": {"male": "JBFqnCBsd6RMkjVDRZzb", "female": "cgSgspJ2msm6clMCkdW9"},  # George / Jessica (eleven_v3)
     "google":     {"male": "th-TH-Chirp3-HD-Charon", "female": "th-TH-Chirp3-HD-Kore"},
 }
-GEMINI_TTS_MODELS = ["gemini-3.1-flash-tts-preview", "gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts"]
-STYLE = ("Read this Thai line as a gripping, fast-paced Thai movie-recap narrator on TikTok: energetic, "
-         "suspenseful, natural conversational Thai, no long pauses. Speak only the Thai text: ")
 
 class TTSQuota(Exception):
     pass
@@ -21,14 +78,12 @@ class TTSQuota(Exception):
 def _gemini(text, voice, out_raw: Path, timeout=45, attempts=2):
     """One line via Gemini TTS. Short timeouts: under 503/high-demand we'd rather fall back than wait minutes."""
     last = None
-    for model in GEMINI_TTS_MODELS[:1]:
+    for model in [gemini_model()]:
         for attempt in range(attempts):
             try:
                 r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                                  headers={"x-goog-api-key": gemini_key()}, timeout=timeout, json={
-                    "contents": [{"parts": [{"text": STYLE + text}]}],
-                    "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
-                        "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}})
+                                  headers={"x-goog-api-key": gemini_key()}, timeout=timeout,
+                                  json=gemini_tts_body(text, voice, model))
             except requests.RequestException as ex:
                 last = f"timeout/conn: {ex}"[:200]; continue
             if r.status_code == 200:
@@ -37,13 +92,7 @@ def _gemini(text, voice, out_raw: Path, timeout=45, attempts=2):
                     p = d["candidates"][0]["content"]["parts"][0]["inlineData"]
                 except (KeyError, IndexError):
                     last = f"empty audio: {str(d)[:200]}"; continue
-                data = base64.b64decode(p["data"])
-                if p["mimeType"].startswith("audio/wav") or data[:4] == b"RIFF":
-                    out_raw.write_bytes(data)
-                else:
-                    rate = int(re.search(r"rate=(\d+)", p["mimeType"]).group(1)) if "rate=" in p["mimeType"] else 24000
-                    with wave.open(str(out_raw), "wb") as w:
-                        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(data)
+                save_gemini_audio(p, out_raw)
                 u = d.get("usageMetadata", {})
                 return {"model": model, "in": u.get("promptTokenCount", 0), "out": u.get("candidatesTokenCount", 0)}
             last = f"{r.status_code} {r.text[:200]}"
@@ -135,7 +184,8 @@ def _call(prov, text, voice, raw, speed, fast=True):
     return _google(text, voice, raw, speed)
 
 def _raw_path(workdir, prov, voice, text, speed):
-    h = sha(f"{prov}|{voice}|{text}|{speed if prov == 'google' else ''}")
+    extra = f"|{gemini_model()}|{narrator_style()}" if prov == "gemini" else ""   # new model/style -> new cache entry
+    h = sha(f"{prov}|{voice}|{text}|{speed if prov == 'google' else ''}{extra}")
     return workdir / f"raw_{h}.{'mp3' if prov in ('edge','elevenlabs') else 'wav'}"
 
 def fallback_chain(primary, lines):
@@ -271,7 +321,7 @@ def synthesize(lines, provider, gender, speed, workdir: Path, prog, deadline_s=2
 # Free-tier Gemini TTS allows only ~10 requests/day/model, so 1 request/video matters.
 # ---------------------------------------------------------------------------
 # Only 3.1: in tests 3.8-flash-lite dropped whole lines and 3.8-flash read the English style prompt aloud.
-BATCH_MODELS = ["gemini-3.1-flash-tts-preview"]
+BATCH_MODELS = None   # None -> the configured RECAP_TTS_MODEL
 
 def _silences(path, noise="-38dB", d=0.10):
     import subprocess
@@ -341,19 +391,16 @@ def synthesize_batch(lines, gender, speed, workdir: Path, prog, models=None):
     """Returns True on success (sets audio/dur/tts/voice on every line)."""
     voice = VOICES["gemini"][gender]
     text = "\n".join(l["text"] for l in lines)
-    for model in (models or BATCH_MODELS):
-        raw = workdir / f"batch_{sha(model + voice + text)}.wav"
+    for model in (models or BATCH_MODELS or [gemini_model()]):
+        raw = workdir / f"batch_{sha(model + voice + text + narrator_style())}.wav"
         st = None
         if not raw.exists():
-            prefix = STYLE.replace("this Thai line", "these Thai lines, one after another with a short breath between lines,") \
-                if model.startswith("gemini-3.1") else ""
+            style = narrator_style() + ", reading the lines one after another with a short breath between lines"
             try:
                 prog(38, f"Gemini TTS ({model}) พากย์ทั้งบทในคำขอเดียว")
                 r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                                  headers={"x-goog-api-key": gemini_key()}, timeout=180, json={
-                    "contents": [{"parts": [{"text": prefix + text}]}],
-                    "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
-                        "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}})
+                                  headers={"x-goog-api-key": gemini_key()}, timeout=180,
+                                  json=gemini_tts_body(text, voice, model, style))
             except requests.RequestException as ex:
                 print(f"  batch {model}: {ex}", flush=True); continue
             if r.status_code != 200:
@@ -363,12 +410,7 @@ def synthesize_batch(lines, gender, speed, workdir: Path, prog, models=None):
                 p = d["candidates"][0]["content"]["parts"][0]["inlineData"]
             except (KeyError, IndexError):
                 continue
-            data = base64.b64decode(p["data"])
-            if data[:4] == b"RIFF":
-                raw.write_bytes(data)
-            else:
-                with wave.open(str(raw), "wb") as w:
-                    w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(data)
+            save_gemini_audio(p, raw)
             u = d.get("usageMetadata", {}); st = (u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0))
         # trim outer silence, then find pauses
         trimmed = workdir / f"{raw.stem}_trim.wav"

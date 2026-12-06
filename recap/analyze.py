@@ -28,14 +28,21 @@ Rules: cover the WHOLE video in order with {scene_rule}, timestamps accurate to 
 Mark opening logos, title cards and end credits with shot=title_card/credits and dramatic_score 1."""
 
 SCRIPT_PROMPT = """คุณคือนักเขียนบทพากย์ช่อง "สรุปหนัง/เล่าหนัง" ภาษาไทยบน TikTok และ YouTube Shorts ที่ยอดวิวสูงมาก
-งาน: เขียนบทพากย์สรุปเรื่องนี้ให้ยาวประมาณ {target:.0f} วินาที (รวมประมาณ {chars} ตัวอักษรไทย แบ่งเป็น {nlines} บรรทัด บรรทัดละ 25-60 ตัวอักษร)
+งาน: เขียนบทพากย์เล่าเรื่องนี้ทีละฉาก ตามลำดับเหตุการณ์ ให้คนที่ยังไม่เคยดูตามเรื่องได้รู้เรื่อง
+{target_note}
 
 ข้อมูลฉากจากวิดีโอ (เวลาเป็นวินาทีของคลิปต้นฉบับ ความยาวรวม {dur:.0f} วินาที):
 {scenes}
 
+กฎการเล่า (สำคัญที่สุด ห้ามละเมิด):
+- เล่าทีละฉากตามลำดับเวลาของเรื่อง ห้ามย่อจนกระโดดข้ามเหตุการณ์ เช่น เล่าเหตุการณ์ที่ 1 แล้วกระโดดไปที่ 10 แล้วไปที่ 20
+- ระหว่างฉากต้องมีช่วงเชื่อมสั้น ๆ: เกิดอะไรขึ้น ใครเจอใคร ทำไมเหตุการณ์นี้จึงพาไปฉากถัดไป
+- ความยาวของบทเป็นไปตามเรื่อง จำนวนบรรทัดและจำนวนคลิปภาพให้สเกลตามฉากที่ต้องเล่า ห้ามบีบให้สั้นเพื่อให้ครบโควตาเวลาหรือจำนวนตัวอักษร ยาวได้ ไม่เป็นไร
+- เปิดด้วย hook 1-3 บรรทัดที่ทำให้คนหยุดเลื่อนทันที แล้วตัดกลับมาเล่าตั้งแต่ต้นตามลำดับเวลา
+- จบด้วยประโยคค้างคาหรือหักมุม (cliffhanger) อย่าปิดแบบสรุปข้ามตอนจบถ้าโจทย์บอกไม่ให้เปิดตอนจบ
+
 สไตล์ที่ต้องการ:
-- บรรทัดแรกต้องเป็น hook ที่ทำให้คนหยุดเลื่อนทันที เช่น "แก๊งวัยรุ่นกลุ่มนี้ไม่รู้เลยว่า..." หรือเปิดด้วยเหตุการณ์ที่ช็อกที่สุด
-- เล่าเร็ว กระชับ ใช้ภาษาพูดแบบคนไทยเล่าให้เพื่อนฟัง เป็นธรรมชาติ ไม่ใช่ภาษาเขียน ไม่ใช้ "ครับ/ค่ะ"
+- ใช้ภาษาพูดแบบคนไทยเล่าให้เพื่อนฟัง เป็นธรรมชาติ ไม่ใช่ภาษาเขียน ไม่ใช้ "ครับ/ค่ะ" ไม่ต้องเล่าเร็วหรือย่อจนข้ามช่วง
 - ใช้ปัจจุบันกาล บุรุษที่สาม ใช้ชื่อตัวละครตามที่แฟนไทยเรียกกันจริง (เช่น โคนัน รัน โคโกโร่ / สึนะ รีบอร์น / ริก มอร์ตี้) ถ้าไม่รู้ชื่อให้ตั้งฉายาตามลักษณะที่เห็น
 - ถ้าเป็นเรื่องสืบสวน ต้องเล่าให้ครบ: เหตุการณ์ ปม เบาะแสสำคัญ แล้วเฉลยคนร้าย/ทริกตอนท้าย ถ้าเป็นแนวตลก ให้จังหวะมุกชัด
 - ใส่อารมณ์และความลุ้น ใช้คำเชื่อมแบบช่องเล่าหนัง เช่น "แต่แล้ว" "ทันใดนั้น" "ใครจะไปคิดว่า"
@@ -51,7 +58,7 @@ SCRIPT_PROMPT = """คุณคือนักเขียนบทพากย�
  "lines": [{{
    "text": "บทพากย์ 1 บรรทัด",
    "src_start": วินาทีเริ่มของภาพที่ใช้ประกอบ (ตัวเลข),
-   "src_end": วินาทีจบ (ตัวเลข, ห่างจาก src_start 2-8 วินาที, อยู่ในฉากเดียวกัน),
+   "src_end": วินาทีจบ (ตัวเลข, ห่างจาก src_start ประมาณ 3 วินาที ช่วง 2-5 วินาที ตัดแบบชน hard cut อยู่ในฉากเดียวกัน),
    "visual": "video" หรือ "still" (still = ภาพนิ่งซูมช้าๆ ใช้กับช่วงอารมณ์หรือภาพสวย),
    "emphasis": true/false (จังหวะหักมุม/ช็อก),
    "keyword": "คำสำคัญ 1 คำที่ต้องอยู่ใน text เพื่อไฮไลต์ในซับ"
@@ -226,8 +233,8 @@ def analyze(master: Path, prog, media_resolution=None):
     return data
 
 LONG_SCRIPT_PROMPT = """คุณคือนักเขียนบทช่อง "สปอยล์หนัง/เล่าหนัง" ภาษาไทยบน YouTube ที่คนดูจนจบคลิปยาว ๆ
-งาน: เขียนบทพากย์สปอยล์หนังเรื่องนี้แบบเต็มเรื่องตั้งแต่ต้นจนจบ ยาวประมาณ {target:.0f} วินาที ({mins:.0f} นาที)
-รวมประมาณ {chars} ตัวอักษรไทย แบ่งเป็นประมาณ {nlines} บรรทัด บรรทัดละ 30-75 ตัวอักษร
+งาน: เขียนบทพากย์สปอยล์หนังเรื่องนี้แบบเต็มเรื่องตั้งแต่ต้นจนจบ เล่าทีละฉากตามลำดับเหตุการณ์
+{target_note}
 
 ข้อมูลฉากจากวิดีโอ (เวลาเป็นวินาทีของวิดีโอต้นฉบับ ความยาวรวม {dur:.0f} วินาที){source_note}:
 {scenes}
@@ -240,14 +247,17 @@ LONG_SCRIPT_PROMPT = """คุณคือนักเขียนบทช่�
 สไตล์:
 - ภาษาพูดแบบคนไทยเล่าหนังให้เพื่อนฟัง สนุก มีจังหวะ ใส่มุกเบา ๆ ได้ ไม่ใช้ "ครับ/ค่ะ" ใช้ปัจจุบันกาล บุรุษที่สาม
 - ใช้ชื่อจริงของตัวละครในหนัง เขียนทับศัพท์เป็นภาษาไทยแบบที่คนไทยเรียก ถ้าไม่รู้ชื่อให้ตั้งฉายาตามที่เห็น
+- เล่าทีละฉากตามลำดับเวลา ห้ามกระโดดข้ามเหตุการณ์จากจุดหนึ่งไปอีกจุดโดยไม่มีช่วงระหว่าง
+- ระหว่างฉากต้องมีช่วงเชื่อมสั้น ๆ: เกิดอะไรขึ้น ใครเจอใคร ทำไมจึงพาไปฉากถัดไป
+- ความยาวเป็นไปตามเรื่อง จำนวนบรรทัดและคลิปภาพให้สเกลตามฉาก ห้ามบีบให้สั้นเพื่อให้ครบโควตาเวลา ยาวได้ ไม่เป็นไร
 - เล่าเหตุ-ผลให้คนที่ยังไม่เคยดูเข้าใจ: ใครเป็นใคร ต้องการอะไร ทำไมสถานการณ์ถึงคับขัน เขาแก้เกมยังไง
-- เล่าแค่สิ่งที่มีในข้อมูลฉาก ห้ามแต่งเหตุการณ์ใหม่ ถ้าข้อมูลมีช่องว่างระหว่างฉาก ให้เชื่อมแบบกว้าง ๆ โดยไม่ลงรายละเอียดที่ไม่มีในฉาก
+- เล่าแค่สิ่งที่มีในข้อมูลฉาก ห้ามแต่งเหตุการณ์ใหม่ ถ้าข้อมูลมีช่องว่างระหว่างฉาก ให้เชื่อมสั้น ๆ โดยไม่ลงรายละเอียดที่ไม่มีในฉาก
 - ถ้าฉากเดียวกันถูกบรรยายซ้ำหลายครั้ง (มาจากคลิปคนละตัว) ให้เล่าเหตุการณ์นั้นแค่ครั้งเดียว
 - เขียนตัวเลขเป็นคำไทย ใช้ไม้ยมก (ๆ) ได้ ห้ามอีโมจิ ห้ามวงเล็บหรือเครื่องหมายคำพูด
 - ห้ามใช้ภาพจาก title card, โลโก้, end card หรือ credits
 
 ภาพประกอบ (สำคัญมากสำหรับคลิปยาว ให้คนดูไม่เบื่อ):
-- แต่ละบรรทัดเลือกช่วงภาพ src_start-src_end ยาว 3-7 วินาที ที่ตรงกับสิ่งที่บรรทัดนั้นพูดถึง
+- แต่ละบรรทัดเลือกช่วงภาพ src_start-src_end ยาวประมาณ 3 วินาที (2-5 วินาที) ตัดแบบชน hard cut ที่ตรงกับสิ่งที่บรรทัดนั้นพูดถึง
 - ห้ามใช้ช่วงภาพซ้ำหรือทับกันเด็ดขาด ไล่ใช้ภาพไปตามเรื่อง กระจายให้ทั่วทั้งวิดีโอ
 - ผสม video และ still (still ประมาณ 15-25% ใช้กับหน้าตัวละครหรือภาพสวย) ใส่ emphasis=true กับจังหวะช็อก/หักมุมประมาณ 10-15%
 
@@ -267,9 +277,17 @@ BRIEF_BLOCK = """
 โจทย์พิเศษจากผู้สั่งงาน (สำคัญกว่ากฎสไตล์ด้านบน ถ้าขัดกันให้ทำตามข้อนี้):
 {brief}"""
 
+def _target_note(target_sec):
+    if target_sec and target_sec > 0:
+        return ("ผู้สั่งงานให้ความยาวโดยประมาณ "
+                f"{target_sec:.0f} วินาที แต่ให้นี่เป็นแค่แนวทางคร่าว ๆ "
+                "ห้ามตัดฉากหรือกระโดดข้ามเหตุการณ์เพื่อให้สั้นลง")
+    return "ไม่ได้กำหนดความยาวสูงสุด ให้ยาวตามเรื่อง ห้ามย่อจนข้ามฉาก"
+
 def write_script(analysis, target_sec, cps, visual_mode, prog, cache_dir: Path, brief: str = ""):
     from .util import sha as _sha
-    key = f"script_{int(target_sec)}_{visual_mode}_{cps:.1f}" + (f"_{_sha(brief, 8)}" if brief else "") + ".json"
+    # sceneflow2: scene-by-scene scripts, no duration/word budget in the cache key's prompt era
+    key = f"script_sceneflow2_{int(target_sec or 0)}_{visual_mode}_{cps:.1f}" + (f"_{_sha(brief, 8)}" if brief else "") + ".json"
     cache = cache_dir / key
     if cache.exists():
         prog(32, "ใช้บทพากย์ที่แคชไว้")
@@ -285,21 +303,20 @@ def write_script(analysis, target_sec, cps, visual_mode, prog, cache_dir: Path, 
               for s in analysis["scenes"]]
     ctx = {"title": analysis.get("title"), "logline": analysis.get("logline"),
            "characters": analysis.get("characters"), "ending": analysis.get("ending"), "scenes": scenes}
-    chars = int(target_sec * cps)
-    if target_sec >= 240 and analysis.get("chunks") and os.environ.get("RECAP_LONG_ONECALL") != "1":
+    note_t = _target_note(target_sec)
+    use_long = bool(analysis.get("chunks")) or (target_sec and target_sec >= 240) or dur >= 20 * 60
+    if use_long and analysis.get("chunks") and os.environ.get("RECAP_LONG_ONECALL") != "1":
         data = _write_long_by_parts(analysis, target_sec, cps, prog, brief, cache_dir, key[:-5])
         dedupe_visuals(data["lines"], analysis["scenes"], dur)
         cache.write_text(json.dumps(data, ensure_ascii=False, indent=1))
         return data
-    if target_sec >= 240:
-        nlines = round(target_sec / 4.6)
+    if use_long:
         note = (" วิดีโอนี้เป็นคลิปทางการหลายตัวต่อกันตามลำดับเรื่อง อาจมีบางช่วงของหนังที่ไม่มีภาพ"
                 if analysis.get("compilation") else "")
-        prompt = LONG_SCRIPT_PROMPT.format(target=target_sec, mins=target_sec / 60, chars=chars, nlines=nlines, dur=dur,
+        prompt = LONG_SCRIPT_PROMPT.format(target_note=note_t, dur=dur,
                                            scenes=json.dumps(ctx, ensure_ascii=False), source_note=note)
     else:
-        nlines = max(6, round(target_sec / 3.6))
-        prompt = SCRIPT_PROMPT.format(target=target_sec, chars=chars, nlines=nlines, dur=dur,
+        prompt = SCRIPT_PROMPT.format(target_note=note_t, dur=dur,
                                       scenes=json.dumps(ctx, ensure_ascii=False), visual_hint=VISUAL_HINTS.get(visual_mode, ""))
     if brief:
         prompt += BRIEF_BLOCK.format(brief=brief)
@@ -335,14 +352,16 @@ PART_PROMPT = """คุณคือนักเขียนบทช่อง "�
 ฉากของช่วงนี้ (เวลาเป็นวินาทีของวิดีโอทั้งไฟล์):
 {scenes}
 {extra}
-งาน: เขียนบทพากย์ต่อสำหรับช่วงนี้ประมาณ {nlines} บรรทัด (บรรทัดละ 30-75 ตัวอักษร รวมประมาณ {chars_n} ตัวอักษร)
+งาน: เขียนบทพากย์ต่อสำหรับช่วงนี้ให้ครบทุกฉากตามลำดับ มีช่วงเชื่อมสั้น ๆ ระหว่างฉาก
+จำนวนบรรทัดให้พอเล่าได้รู้เรื่อง ใช้ประมาณ {nlines} บรรทัดเป็นขั้นต่ำได้ ถ้าฉากเยอะให้เขียนเพิ่มได้เลย ห้ามย่อจนข้ามฉากเพื่อให้สั้นลง
 เล่าต่อจากบรรทัดล่าสุดให้ลื่นไหล ไม่ทวนสิ่งที่เล่าไปแล้ว ตั้งชื่อบท (chapter) 1-2 บทสำหรับช่วงนี้ ชื่อสั้นไม่เกิน 22 ตัวอักษร{end_rule}
 
-สไตล์: ภาษาพูดแบบคนไทยเล่าหนังให้เพื่อนฟัง สนุก มีจังหวะ ใส่มุกเบา ๆ ได้ ไม่ใช้ครับ/ค่ะ ใช้ปัจจุบันกาล บุรุษที่สาม
-ใช้ชื่อจริงของตัวละครทับศัพท์เป็นไทย เล่าเหตุ-ผลให้คนที่ไม่เคยดูเข้าใจ เล่าแค่สิ่งที่มีในข้อมูลฉากหรือโจทย์พิเศษ ห้ามแต่งเพิ่ม
+สไตล์: ภาษาพูดแบบคนไทยเล่าหนังให้เพื่อนฟัง สนุก มีจังหวะ ใส่มุกเบา ๆ ได้ ไม่ใช้ครับ/ค่ะ ใช้ปัจจุบันกาล บุรุษที่สาม ไม่ต้องเล่าเร็วจนข้ามช่วง
+ใช้ชื่อจริงของตัวละครทับศัพท์เป็นไทย เล่าทีละฉากตามลำดับ มีช่วงเชื่อมว่าเกิดอะไร ใครเจอใคร ทำไมจึงไปฉากถัดไป
+เล่าเหตุ-ผลให้คนที่ไม่เคยดูเข้าใจ เล่าแค่สิ่งที่มีในข้อมูลฉากหรือโจทย์พิเศษ ห้ามแต่งเพิ่ม
 ถ้าเหตุการณ์ในช่วงนี้ซ้ำกับที่เล่าไปแล้ว (คลิปคนละตัวตัดจากฉากเดียวกัน) ให้ข้าม หรือเล่ารายละเอียดใหม่ที่ยังไม่ได้เล่า และเขียนบรรทัดให้น้อยลงได้
 เขียนตัวเลขเป็นคำไทย ใช้ไม้ยมก (ๆ) ได้ ห้ามอีโมจิ ห้ามวงเล็บหรือเครื่องหมายคำพูด
-ภาพประกอบ: แต่ละบรรทัดเลือก src_start-src_end ยาว 3-7 วินาที จากฉากของช่วงนี้ ที่ตรงกับสิ่งที่พูด ห้ามใช้ช่วงซ้ำหรือทับกัน
+ภาพประกอบ: แต่ละบรรทัดเลือก src_start-src_end ยาวประมาณ 3 วินาที (2-5 วินาที) ตัดแบบชน hard cut จากฉากของช่วงนี้ ที่ตรงกับสิ่งที่พูด ห้ามใช้ช่วงซ้ำหรือทับกัน
 กระจายให้ทั่วช่วง ห้ามใช้ title card/โลโก้/end card/credits ผสม still ประมาณ 20% และ emphasis=true กับจังหวะช็อกประมาณ 10-15%
 
 ตอบเป็น JSON เท่านั้น:
@@ -364,8 +383,8 @@ def _write_long_by_parts(analysis, target_sec, cps, prog, brief, cache_dir=None,
     for k in range(n):
         sc = [{"t": f"{s['start_s']:.0f}-{s['end_s']:.0f}", "what": s["description"], "drama": s.get("dramatic_score"),
                "shot": s.get("shot")} for s in analysis["scenes"] if s.get("part") == k + 1]
-        share = target_sec * (chunks[k].get("duration") or dur / n) / dur
-        nl = max(8, round(share / 4.6))
+        # Minimum line hint from how many scenes are in this part, not a duration budget.
+        nl = max(8, len(sc) + 2)
         extra = ""
         ep = chunks[k].get("episode_title")
         if ep:
@@ -383,9 +402,10 @@ def _write_long_by_parts(analysis, target_sec, cps, prog, brief, cache_dir=None,
                     if k == n - 1 else ("\nนี่ยังไม่ใช่ตอนสุดท้ายของคลิปรวม เล่าตอนนี้ให้จบตอน แต่ห้ามกล่าวลาหรือสรุปปิดทั้งคลิป" if ep
                                         else "\nยังไม่ใช่ตอนจบ ห้ามสรุปปิดเรื่อง"))
         last = "\n".join(l["text"] for l in out["lines"][-6:]) or "(ยังไม่มี นี่คือช่วงแรก)"
-        prompt = PART_PROMPT.format(mins=target_sec / 60, k=k + 1, n=n, overview=overview, chars=chars, done=len(out["lines"]),
+        mins_hint = ((target_sec / 60) if target_sec and target_sec > 0 else max(1, round(dur / 60)))
+        prompt = PART_PROMPT.format(mins=mins_hint, k=k + 1, n=n, overview=overview, chars=chars, done=len(out["lines"]),
                                     last=last, scenes=json.dumps(sc, ensure_ascii=False), extra=extra, nlines=nl,
-                                    chars_n=int(share * cps), end_rule=end_rule, head=HEAD_FIELDS if k == 0 else "")
+                                    end_rule=end_rule, head=HEAD_FIELDS if k == 0 else "")
         pc = (cache_dir / f"{tag}_part{k+1}of{n}.json") if cache_dir else None
         if pc and pc.exists():
             d = json.loads(pc.read_text()); model = d["_model"]; c = d["_cost"]
